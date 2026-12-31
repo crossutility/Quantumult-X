@@ -6,7 +6,7 @@
 
 > 协议方向：**作者实现，native 调用。**
 
-> 客户端版本要求：**Quantumult X 1.5.6 (build 918)** 及以上。标有 **991+** 的内容需要 **Quantumult X 1.10.0 (build 991)** 及以上。
+> 客户端版本要求：**Quantumult X 1.5.6 (build 918)** 及以上。标有 **991+** 的内容需要 **Quantumult X 1.10.0 (build 991)** 及以上，标有 **992+** 的需要 build 992 及以上。
 
 > 嫌细节太长？直接跳到 [§10 完整样板 JS](#10-完整样板-js) 复制粘贴到脚本最前面，按需增删字段即可。给已有解析器加"资源自身的参数"，看 [§8.4](#84-给已有解析器加上这项功能要做的事) 的清单，写完用 [§12](#12-自测) 的方法在电脑上跑一遍。
 
@@ -17,6 +17,8 @@
 - `hashSchema` 的项可以带 `value`，作为用户添加这一项时的初值（[§3.1](#31-parserhashschema)）。
 - 只读行 `info`（[§5.5](#55-info991)）。
 - 主流程里多了 `$resource.headers` 和 `$resource.url`（[§9](#9-resource-的新增字段991)）。
+- **992+**：只读行 `info` 的说明里的网址可以点开（[§5.5](#55-info991)）。
+- **992+**：面板主页按分组显示，一个分组是一整块，上方是它的标题，每一项的说明写在这一项的行内（[§4.2](#42-group-容器)）。不需要改协议，返回的分组带 `title` 即可。
 
 旧脚本不需要任何改动。
 
@@ -148,16 +150,32 @@ var build = Number(String($environment.version || "").split("build")[1]) || 0;
 
 ### 4.2 Group 容器
 
-分组的 `title` 显示在"添加参数"页里。面板主列表里每一项各占一个分区，不显示分组标题。
+分组的 `title` 显示在"添加参数"页里。**992+**：面板主页也按分组显示，一个分组是一整块，标题在这一块的上方；之前的版本主页每一项各自一块，不显示分组标题。
 
 ```ts
 {
   type: "group",
-  title?: string,        // "添加参数"页里的分组标题（可选）
+  title?: string,        // 分组标题（可选）
   description?: string,  // 可选
   items: Control[]
 }
 ```
+
+主页上的分组取自 `hashToUI` 的返回，"添加参数"页的分组取自 `hashSchema` 的返回。两页的规则相同（主页 992+）：
+
+- 一个分组是一整块，组内的项依次排列，带 `title` 时标题显示在这一块的上方。没有 `title` 的分组同样是一整块，只是上方没有标题。
+- 不在任何分组里的项各自一块，没有标题。想让几项挨在一起，就把它们放进同一个分组。
+- 分组里没有任何一项被显示时（例如 `key` 都和前面的重复了），这个分组不出现。
+- 每一项的 `description` 显示在这一项的行内、名称的下面（991 及更早显示在这一项的下方）。
+
+用户从"添加参数"页加上一项时（992+）：
+
+- 这一项排到它所属分组的末尾。应用按 `hashSchema` 里同一个分组的其他项的 `key` 来找主页上对应的那一块，所以 `hashSchema` 和 `hashToUI` 的分组方式要一致。
+- 主页上还没有这个分组的任何一项时，在列表末尾新起一块，标题取自 `hashSchema` 里的这个分组。
+- 在 `hashSchema` 里不属于任何分组的项，排在列表末尾，自成一块。
+- 保存后重新打开面板，位置以 `hashToUI` 的返回为准。
+
+资源自己的参数和解析器自己的参数，建议各放一个分组、用标题区分。哪些参数属于哪一类由脚本决定，Quantumult X 不区分。
 
 ### 4.3 Control 控件
 
@@ -168,7 +186,7 @@ var build = Number(String($environment.version || "").split("build")[1]) || 0;
   type: "switch" | "select" | "text" | "tags" | "info",
   key: string,            // hash 参数名；info 没有 key
   label: string,          // cell 主标题
-  description?: string,   // 显示在这一项下方的说明
+  description?: string,   // 这一项的说明（992+ 显示在行内、名称的下面）
   value?: any             // hashToUI 中必须带；hashSchema 中可选（991+，添加时的初值）
 }
 ```
@@ -274,16 +292,24 @@ var build = Number(String($environment.version || "").split("build")[1]) || 0;
 |---|---|---|---|
 | `label` | string | `label` 和 `value` 至少有一个 | 左侧标题 |
 | `value` | string | 同上 | 右侧文字，单行显示 |
-| `description` | string | 否 | 显示在这一行下方 |
+| `description` | string | 否 | 这一行的说明（992+ 显示在行内、名称的下面，其中的网址可以点开，见下） |
 
 - 没有 `key`，不能编辑，不能删除，不会出现在 `uiToHash` 的入参里，也不会出现在"添加参数"页。
 - 只在 `hashToUI` 的返回值里有意义。
 - 旧版本不认识这个类型，会把这一项丢掉，其余项不受影响。
 
+**992+**：只读行的 `description` 里，以 `http://` 或 `https://` 开头的地址显示成链接，点按用系统默认浏览器打开，长按可以拷贝。规则：
+
+- 地址到空格、非 ASCII 字符（比如中文、全角标点）或 `<` `>` `"` `` ` `` `|` 为止，末尾的句号、逗号、括号不算在内。地址自己带的成对括号会保留。地址前面可以紧跟着中文。
+- 没有写协议的域名（`example.com`）和其他协议的地址不会变成链接。
+- 右侧的 `value` 不识别链接。主页这类地址请写在 `description` 里。
+- 只有只读行这样做。可以编辑的控件，说明里的地址仍然是普通文字，因为点这一行是用来编辑的。想给某个参数配一个可以点开的链接，在同一个分组里加一行 `info`。
+
 示例：
 
 ```js
 { type: "info", label: "作者", value: "Someone" }
+{ type: "info", label: "主页", description: "https://example.com/module" }
 ```
 
 
@@ -382,7 +408,7 @@ $parser.hashSchema = function () {
 ### 8.4 给已有解析器加上这项功能：要做的事
 
 1. 在 `hashSchema` 里读 `$resource.content`，识别资源声明的参数，生成一组控件（建议带 `value` 作为默认值）。读声明的代码写在函数体内部（[§7](#7-三个函数必须自包含)）。
-2. 在 `hashToUI` 里把这些控件始终返回：`#` 里有值就用它，没有就用默认值。解析器自己的参数照旧只返回 `#` 里已有的。可以顺带返回几行 `info`。
+2. 在 `hashToUI` 里把这些控件始终返回：`#` 里有值就用它，没有就用默认值。解析器自己的参数照旧只返回 `#` 里已有的。可以顺带返回几行 `info`。资源自己的参数放进单独的一个分组并给它一个 `title`，和解析器自己的参数分开（992+ 主页上一个分组是一整块，上方是这个标题）。
 3. 在 `uiToHash` 里把这些参数写回 `#`：键名和解析器自己的参数分开（例如加前缀），值做 URL 编码；不认识的参数照旧透传。
 4. 在主流程里，转换之前先按 `#` 里的值（没有就按默认值）完成替换。可以调用 `$parser.hashSchema()` 取声明，避免写两遍。
 5. 值不合法、或者资源里有没声明的参数时，返回 `$done({ error: "..." })`。
@@ -787,7 +813,11 @@ $parser.hashToUI = function (hash) {
     [["name", "Name"], ["desc", "Description"], ["author", "Author"], ["homepage", "Homepage"]].forEach(function (field) {
         var found = new RegExp("^#!" + field[0] + "\\s*=\\s*(.+)$", "m").exec(content);
         if (found) {
-            information.push({ type: "info", label: field[1], value: found[1].trim() });
+            // An address goes into the description: from build 992 on, an http(s) address in a read-only row's
+            // description is a link to tap.
+            var text = found[1].trim();
+            information.push(field[0] === "homepage" ? { type: "info", label: field[1], description: text }
+                                                     : { type: "info", label: field[1], value: text });
         }
     });
     if (information.length !== 0) {
@@ -919,7 +949,7 @@ if (resourceType === "rewrite") {
 
 ## 11. 协议演进与兼容
 
-- v1：`version: 1`，build 918 起。v2：`version: 2`，build 991 起。
+- v1：`version: 1`，build 918 起。v2：`version: 2`，build 991 起。build 992 起面板主页按分组显示，说明写在行内，协议本身没有变化。
 - native 不检查 `version`；不认识的控件类型逐项丢弃，其余照常显示。所以 v2 的返回值交给旧版本是安全的。
 - 旧脚本（无 `$parser`）继续用纯文本编辑，不受影响；v1 的脚本在 991 上的表现不变。
 
@@ -936,6 +966,9 @@ if (resourceType === "rewrite") {
 | `uiToHash` 的结果里有逗号、空格、换行 | 不检查，保存后被截断或保存失败 | 面板提示"内容无效" |
 | 只改 `#` 后保存 | 等资源下次更新后生效 | 有原始内容的重写资源立即生效 |
 | `$resource.headers` / `$resource.url` | 没有 | 经 HTTP 下载时有 |
+| 面板主页上的分组 | 每一项各自一块，不显示分组标题 | 991 同左；**992+** 一个分组一整块，上方是标题 |
+| 一项的 `description` | 显示在这一项的下方 | 991 同左；**992+** 显示在行内、名称的下面 |
+| 只读行的 `description` 里的网址 | 普通文字 | 991 同左；**992+** 显示成链接，点按用默认浏览器打开 |
 
 
 ## 12. 自测
