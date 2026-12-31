@@ -87,6 +87,10 @@
 // The three functions run on their own: nothing else of this file exists when they are called, so everything they need is
 // inside them (they may call each other).
 //
+// The items are returned in groups. A group is shown as one block with its title above it, on the page of items to add
+// and, from build 992 on, on the panel itself: this example puts what the resource declares into a group of its own
+// ("Module"), apart from the parser's own parameters, and who made the resource into another ("About").
+//
 //
 // What this example understands in a rewrite resource:
 //
@@ -189,7 +193,11 @@ $parser.hashToUI = function (hash) {
     [["name", "Name"], ["desc", "Description"], ["author", "Author"], ["homepage", "Homepage"]].forEach(function (field) {
         var found = new RegExp("^#!" + field[0] + "\\s*=\\s*(.+)$", "m").exec(content);
         if (found) {
-            information.push({ type: "info", label: field[1], value: found[1].trim() });
+            // An address goes into the description: from build 992 on, an http(s) address in a read-only row's
+            // description is a link to tap.
+            var text = found[1].trim();
+            information.push(field[0] === "homepage" ? { type: "info", label: field[1], description: text }
+                                                     : { type: "info", label: field[1], value: text });
         }
     });
     if (information.length !== 0) {
